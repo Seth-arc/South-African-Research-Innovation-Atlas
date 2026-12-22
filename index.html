@@ -754,6 +754,45 @@ body:has(.chart-modal[open]){overflow:hidden}
 }
 @media print{.chart-expand{display:none}}
 
+/* Patent family classification and linked invention list */
+.cpc-head,.cpc-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(22px,3vw,56px)}
+.cpc-head{align-items:center;margin-bottom:18px}
+.ax .cpc-head h2{margin:0}
+.ax .cpc-head p{margin:6px 0 0}
+.cpc-coverage{padding:12px 18px;background:var(--wash)}
+.cpc-caption,.cpc-list-heading{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}
+.cpc-caption strong{font-size:15px;font-weight:550}
+.cpc-caption b{font:480 22px/1.2 var(--display);color:var(--copper)}
+.cpc-coverage meter{display:block;width:100%;height:12px;margin:5px 0 4px;appearance:none;background:var(--rule);border:0;border-radius:0}
+.cpc-coverage meter::-webkit-meter-bar{background:var(--rule);border:0;border-radius:0}
+.cpc-coverage meter::-webkit-meter-optimum-value{background:var(--copper)}
+.cpc-coverage meter::-moz-meter-bar{background:var(--copper)}
+.ax .cpc-coverage small{font-size:14px;color:var(--graphite)}
+.cpc-columns{align-items:start}
+.cpc-chart,#patent-list{scroll-margin-top:calc(var(--header) + 16px);min-width:0}
+.cpc-chart:focus,#patent-list:focus{outline:none}
+.cpc-chart{max-height:max(420px,74svh);overflow:auto;scrollbar-width:thin;padding:3px 8px 4px 4px}
+.cpc-chart>.ra-btn{margin:10px 0}
+.ax .cpc-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;width:100%;min-height:48px;padding:9px 8px;text-align:left;font:470 15px/1.35 'Source Sans 3',sans-serif;color:var(--ink)}
+.cpc-bar b{font-weight:590;font-variant-numeric:tabular-nums}
+.cpc-bar i{display:block;grid-column:1/-1;min-width:2px;height:5px;background:var(--graphite)}
+.cpc-bar[data-class=unclassified] i{background:repeating-linear-gradient(115deg,#8e8881 0 3px,#e9e5df 3px 5px)}
+.ax .cpc-bar:is(:hover,:focus-visible,[aria-pressed=true]){background:var(--wash);color:var(--copper);text-decoration:none}
+.ax .cpc-bar:is(:hover,:focus-visible,[aria-pressed=true]) i{background:var(--copper)}
+.cpc-bar[aria-pressed=true]{box-shadow:inset 2px 0 var(--copper)}
+.cpc-list-heading{min-height:42px}
+.ax .cpc-list-heading h3{font:485 18px/1.35 var(--display);margin:0}
+#patent-list .ra-pages{margin:4px 0 12px;font-size:14px}
+#patent-list .ra-result{padding:6px 0;overflow-wrap:anywhere}
+#patent-list .ra-result summary{font-weight:510}
+#patent-list .ra-result summary small{font-weight:420;color:var(--graphite)}
+@media(max-width:850px){
+  .cpc-head,.cpc-columns{grid-template-columns:100%;gap:14px}
+  .cpc-chart{max-height:none;padding:4px}
+  .cpc-columns #patent-list{border-top:1px solid var(--rule);padding-top:12px}
+}
+@media print{.cpc-chart{max-height:none;overflow:visible}}
+
 .catalogue{width:min(92%,1560px);margin:auto;padding:24px 0 36px;font:15px/1.4 'Source Sans 3',sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
 .catalogue-head,.catalogue-counts,.sheet-status,.catalogue-more,.record-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .catalogue-head{margin-bottom:18px}
@@ -1767,8 +1806,8 @@ function App(){
   const {id,uni,term,years,comparison,event}=r;
   const section=Object.keys(sections).find(k=>Object.hasOwn(sections[k],id));
   const views=sections[section];
-  const setKey=key=>value=>set(old=>({...old,[key]:value,...key==='years'?{filters:{...old.filters,page:0}}:{}}));
-  const change=(key,value)=>set(old=>({...old,filters:{...old.filters,[key]:value,...key!=='page'&&old.filters.page?{page:0}:{}}}));
+  const setKey=key=>value=>set(old=>({...old,[key]:value,...key==='years'?{filters:{...old.filters,page:0,...old.id==='patents'?{cpc:''}:{}}}:{}}));
+  const change=(key,value)=>set(old=>({...old,filters:{...old.filters,...old.id==='patents'&&key!=='page'&&key!=='cpc'?{cpc:''}:{},[key]:value,...key!=='page'&&old.filters.page?{page:0}:{}}}));
   const [serial,bump]=s.useReducer(n=>n+1,0);
   function go(id,term='',seed=null,preset={}){
     if(!Object.hasOwn(labelsByView,id))return;
@@ -1878,6 +1917,166 @@ function TrendPlot({series,span,highlight,marks,pick,metric}){
     line(...series.map(([code],j)=>h('strong',{key:code,style:{color:colours[j]}},series.length>1&&h('i',{className:'line-key key-'+j}),code))),
     chartSource(metric,span),missing&&note('Gaps and dashes mark unavailable observations. A reported zero appears on the baseline.'),
     h('details',null,h('summary',null,'Annual values'),table(['Year',...series.map(r=>r[0])],years.map((yr,i)=>[yr,...series.map(r=>num(r[1][i]))]))));
+}
+
+// Short English labels for the three-character classes represented in the register.
+// Official headings and scope notes: https://www.uspto.gov/web/patents/classification/cpc/html/cpc.html
+const cpcNames={
+  A01:'Agriculture, forestry and animal husbandry',
+  A23:'Food science and processing',
+  A43:'Footwear',
+  A44:'Clothing accessories and jewellery',
+  A45:'Personal and travel accessories',
+  A46:'Brushes and brushmaking',
+  A47:'Furniture and household appliances',
+  A61:'Medical and veterinary science',
+  A62:'Life-saving and firefighting',
+  A63:'Sports, games and recreation',
+  B01:'Physical and chemical processing',
+  B02:'Crushing, grinding and milling',
+  B03:'Mineral and material separation',
+  B04:'Centrifuges and vortex separation',
+  B05:'Spraying and applying liquids',
+  B07:'Sorting and separating solids',
+  B08:'Cleaning technologies',
+  B09:'Waste disposal and site remediation',
+  B21:'Metal forming',
+  B22:'Casting and powder metallurgy',
+  B23:'Machine tools and metalworking',
+  B25:'Hand tools and manipulators',
+  B26:'Cutting and perforating',
+  B27:'Woodworking',
+  B29:'Plastics processing and moulding',
+  B30:'Presses',
+  B32:'Layered materials',
+  B33:'Additive manufacturing',
+  B41:'Printing and marking',
+  B42:'Bookbinding and filing products',
+  B43:'Writing and drawing equipment',
+  B44:'Decorative arts',
+  B60:'Vehicle technology',
+  B61:'Railways',
+  B62:'Land vehicles and cycles',
+  B63:'Ships and marine equipment',
+  B64:'Aircraft and spacecraft',
+  B65:'Packaging, conveying and storage',
+  B66:'Lifting and hoisting equipment',
+  B82:'Nanotechnology',
+  C01:'Inorganic chemistry',
+  C02:'Water and wastewater treatment',
+  C03:'Glass and mineral fibres',
+  C04:'Cement, concrete and ceramics',
+  C05:'Fertilisers',
+  C06:'Explosives and matches',
+  C07:'Organic chemistry',
+  C08:'Polymers and their processing',
+  C09:'Dyes, coatings and adhesives',
+  C10:'Fuels, petroleum and lubricants',
+  C11:'Oils, fats, soaps and detergents',
+  C12:'Biotechnology and fermentation',
+  C13:'Sugar production',
+  C14:'Hides and leather',
+  C21:'Iron and steel metallurgy',
+  C22:'Metals, alloys and metallurgy',
+  C23:'Metal coatings and surface treatment',
+  C25:'Electrolysis and electrophoresis',
+  C30:'Crystal growth',
+  D01:'Fibres and spinning',
+  D02:'Yarn production and finishing',
+  D04:'Knitting, braiding and nonwoven fabrics',
+  D06:'Textile treatment and laundering',
+  D21:'Paper and cellulose production',
+  E01:'Roads, railways and bridges',
+  E02:'Hydraulic engineering and earthworks',
+  E03:'Water supply and sewerage',
+  E04:'Building construction',
+  E05:'Locks, safes and door fittings',
+  E21:'Mining and drilling',
+  F01:'Engines and steam machinery',
+  F02:'Combustion and hot-gas engines',
+  F03:'Fluid, wind and other energy machines',
+  F04:'Pumps and compressors',
+  F15:'Fluid power and hydraulics',
+  F16:'Mechanical components and insulation',
+  F17:'Gas and liquid storage and distribution',
+  F21:'Lighting',
+  F22:'Steam generation',
+  F23:'Combustion equipment',
+  F24:'Heating and ventilation',
+  F25:'Refrigeration and cooling',
+  F26:'Drying equipment',
+  F27:'Industrial furnaces and kilns',
+  F28:'Heat exchange',
+  F41:'Weapons',
+  F42:'Ammunition and blasting',
+  G01:'Measurement and testing',
+  G02:'Optics',
+  G03:'Photography and imaging',
+  G04:'Timekeeping',
+  G05:'Control and regulation systems',
+  G06:'Computing and data processing',
+  G07:'Checking and transaction devices',
+  G08:'Signalling and alarms',
+  G09:'Education, displays and cryptography',
+  G10:'Acoustics and musical instruments',
+  G11:'Information storage',
+  G16:'Specialised information technology',
+  G21:'Nuclear physics and engineering',
+  H01:'Electrical components',
+  H02:'Electric power generation and distribution',
+  H03:'Electronic circuits',
+  H04:'Telecommunications',
+  H05:'Other electrical technologies',
+  H10:'Semiconductors and solid-state devices'
+};
+const cpcClass=([,records])=>records.find(r=>r.first_cpc)?.first_cpc.slice(0,3)||'unclassified';
+const cpcLabel=key=>key==='unclassified'?'Unclassified':(cpcNames[key]||'Other technology')+' · '+key;
+const familyUnit=n=>n===1?'patent family':'patent families';
+
+function PatentClasses({results,years,render}){
+  const [active,selectClass]=useFilter('cpc','',['','unclassified',...Object.keys(cpcNames)]);
+  const [expanded,showMore]=useState(false);
+  const chart=s.useRef(null),list=s.useRef(null);
+  // Coverage always describes the portfolio before drilling into a class.
+  const groups=group(results,cpcClass);
+  const ranked=orderBy([...groups],([,rows])=>rows.length);
+  const classified=results.length-(groups.get('unclassified')?.length||0);
+  const fraction=results.length?classified/results.length:null;
+  const visible=active?groups.get(active)||[]:results;
+  const top=ranked.slice(0,10);
+  if(active&&groups.has(active)&&!top.some(([key])=>key===active))top.push([active,groups.get(active)]);
+  function choose(key){
+    const next=active===key?'':key;
+    selectClass(next);
+    if(!next)chart.current.scrollTop=0;
+    // Preserve the reader's place when chart and list are side by side.
+    if(matchMedia('(max-width: 850px)').matches||!next||list.current.getBoundingClientRect().top<125){
+      const target=next?list.current:chart.current;
+      requestAnimationFrame(()=>{target.focus({preventScroll:true});target.scrollIntoView({block:'start'})});
+    }
+  }
+  return h('section',{className:'ra-section cpc'},
+    div('cpc-head',
+      div('',h('h2',null,'Technological specialisation'),
+        note('Each family counts once under its first available Cooperative Patent Classification (CPC) code. Select a bar to see the inventions.')),
+      h('div',{className:'cpc-coverage','aria-live':'polite'},
+        div('cpc-caption',h('strong',null,'Classification coverage'),h('b',null,fraction==null?'—':(100*fraction).toFixed(1)+'%')),
+        fraction!=null&&h('meter',{min:0,max:results.length,value:classified,'aria-label':'Families with a CPC code'}),
+        h('small',null,fraction==null?'No families in this selection':num(classified)+' of '+num(results.length)+' '+familyUnit(results.length)+' with a CPC code'))),
+    div('cpc-columns',
+      h('div',{ref:chart,tabIndex:-1,className:'cpc-chart','aria-label':'CPC classes',role:'group'},
+        ...(expanded?ranked:top).map(([key,rows])=>btn(h(s.Fragment,null,
+          h('span',null,cpcLabel(key)),h('b',null,num(rows.length)),
+          h('i',{'aria-hidden':true,style:{width:100*rows.length/ranked[0][1].length+'%'}})),
+          ()=>choose(key),active===key,{key,className:'cpc-bar','data-class':key,'aria-controls':'patent-list',
+          'aria-label':cpcLabel(key)+' · '+num(rows.length)+' '+familyUnit(rows.length)})),
+        ranked.length>10&&action(expanded?'Show top 10':'Show all categories ('+ranked.length+')',()=>showMore(!expanded),undefined,{'aria-expanded':expanded}),
+        chartSource('patents',years),
+        note('Unclassified means the register has no CPC code for that family. A classification alone cannot establish commercial use.')),
+      h('section',{id:'patent-list',ref:list,tabIndex:-1,'aria-labelledby':'invention-title'},
+        div('cpc-list-heading',h('h3',{id:'invention-title','aria-live':'polite'},active?cpcLabel(active):'All inventions'),
+          active&&action('Clear class',()=>choose(active))),
+        h(Pages,{rows:visible,unit:familyUnit(visible.length),render,per:8,key:active}))));
 }
 
 // All period statistics count by university. Never add predecessor observations automatically.
@@ -2035,10 +2234,10 @@ function HistoryChart({event,setEvent,go,events}){
     h(PolicyTrend,{key:selected.i,series:[[uni+' · '+metrics[metric],range(...span).map(y=>stats(uni,[y,y])[metric])]],years:span,highlight:selected.y,focus:selected,metric}),
     note(selected.y+' · '+selected.t+'. The line marks the event year. Timing alone cannot establish an effect. ',metric==='staff'?staffNote:metric in gradMetrics?graduationNote:''),div('ax-pivots',!isPublic&&btn('Track this event',()=>go('tracker',uni,{title:selected.t,source:'Timeline · '+selected.y+' · '+selected.i,stage:1})),!isPublic&&btn('Find '+selected.y+' documents',()=>go('corpus',selected.Y))));
 }
-function Pages({rows,render,unit}){
-  const [pg,set]=useFilter('page',0),per=20,max=Math.max(0,Math.ceil(rows.length/per)-1),i=Math.min(pg,max);
+function Pages({rows,render,unit,per=20}){
+  const [pg,set]=useFilter('page',0),max=Math.max(0,Math.ceil(rows.length/per)-1),i=Math.min(pg,max);
   const nav=()=>div('ra-pages',h('strong',null,num(rows.length)+' '+unit),
-    line(action('Previous',()=>set(i-1),undefined,{disabled:!i}),h('span',null,(i+1)+' / '+(max+1)),action('Next',()=>set(i+1),undefined,{disabled:i>=max})));
+    max>0&&line(action('Previous',()=>set(i-1),undefined,{disabled:!i}),h('span',null,(i+1)+' / '+(max+1)),action('Next',()=>set(i+1),undefined,{disabled:i>=max})));
   return div('ra-results',nav(),...rows.slice(i*per,i*per+per).map(render),!rows.length&&blank,rows.length>per&&nav());
 }
 function Research({term,go,years,setYears}){
@@ -2102,19 +2301,17 @@ function Patents({term,go,years,setYears}){
       action('Reset',()=>{Q('');C('');B('');G('');F('');setYears([1979,2025])})),
     summary([['Families',results.length,'Distinct IDs'],['With grants',count((o,r)=>r.some(x=>x.any_grant==='true')),'Within selection'],
       ['Outcome assessments',count(o=>!!o),'Family level'],['Unverified',count(o=>o?.status==='unverified'),'Among assessments']]),
-    heading('Technological specialisation',note('First CPC class per family in the selection. A class describes a technology area, without establishing commercial use.'),
-      bars(orderBy([...group(results,([,rs])=>rs[0].first_cpc?.slice(0,3)||'Unclassified')].map(([c,g])=>[c,g.length]),r=>r[1]).slice(0,10),'patents',null,years)),
-    note('Grants reflect the extract date. Younger filings have had less time to reach grant. A patent or licence alone does not establish deployment.'),
-    h(Pages,{rows:results,key:[q,code,status,grant,country,years].join('|'),unit:'patent families',render:([id,rs])=>{
+    h(PatentClasses,{results,years,render:([id,rs])=>{
       const r=rs[0],o=A.outcomes[id],all= families.get(id),uni=rs.find(a=>U.includes(a.code))?.code;
-      return h('details',{key:id,className:'ra-result'},h('summary',null,h('small',null,r.priority_year,' · ',id,' · ',unique(all.map(a=>a.code)).join(', '),' · ',outcomes[o?.status||'none']),r.title||'Untitled family'),
-        table(['Organisation','First filing','CPC','Jurisdictions','Grant','Example'],all.map(a=>[a.code,a.first_filing_year,a.first_cpc,a.jurisdictions,a.any_grant==='true'?'Yes':'Unrecorded',a.example_publication])),
+      return h('details',{key:id,className:'ra-result'},h('summary',null,h('small',null,r.priority_year,' · ',id,' · ',r.first_cpc||'Unclassified',' · ',unique(all.map(a=>a.code)).join(', '),' · ',outcomes[o?.status||'none']),r.title||'Untitled family'),
+        table(['Organisation','First filing','CPC','Jurisdictions','Grant','Example'],all.map(a=>[a.code,a.first_filing_year,a.first_cpc||'Unclassified',a.jurisdictions,a.any_grant==='true'?'Yes':'Unrecorded',a.example_publication])),
         !isPublic&&note('All associated assignees · ',unique(all.map(a=>a.assignees_as_listed)).join(' · ')),
         o&&h('div',null,h('h3',null,o.name||outcomes[o.status]),note(o.status==='attribution'?'Disputed':o.status==='unverified'?'Unreviewed':'Provisional',o.note?' · '+o.note:''),div('ax-pivots',...o.sources.map(([title,url])=>link(url,title)))),
         div('ax-pivots',link(o?.lookup||'https://patents.google.com/?q='+encodeURIComponent(r.example_publication||r.title),'Patent lookup'),
           uni&&btn(uni+' profile',()=>go('profiles',uni)),!isPublic&&btn('Search catalogue',()=>go('corpus',r.code)),
           !isPublic&&btn('Save to private tracker',()=>go('tracker',uni||'',{title:r.title,source:'Patent family '+id+' · '+r.example_publication,year:+r.priority_year,stage:0}))));
-    }}));
+    }}),
+    note('Grants reflect the extract date. Younger filings have had less time to reach grant. A patent or licence alone does not establish deployment.'));
 }
 
 // HEMIS counts are annual snapshots. Combine institutions only within a year.
@@ -2501,7 +2698,7 @@ function About(){
         h('p',null,'My research focuses on 2005–2025. For historical context, the timeline covers 1896–2026, tracing changes in South Africa’s defence industry and public policy.'),
         h('p',null,'I’m using the maps and comparisons to decide which questions to pursue. For example, when a university publishes extensively in a field, does it also get asked to lead projects in that field? I’m looking through the records to see who made those decisions and what expertise stayed at the university after the work ended.'))),
     heading('Research status',h('p',null,'I’m still adding sources to the corpus and checking how I’ve classified them. These classifications are provisional. I use the atlas to refine my research questions as I develop the proposal.')),
-    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
+    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9.1, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
     heading('Attribution and reuse',note('Publication metadata and affiliations come from OpenAlex. DHET supplies the HEMIS and historical graduate series. The industry register draws on the AMD directory. Original documents and patent records remain subject to their source terms. No blanket redistribution licence is granted.'),
       note('Map boundaries · ',link('https://www.naturalearthdata.com/','Natural Earth'),' · City references · ',link('https://www.geonames.org/','GeoNames (CC BY)'),' · ',link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md','Mapzen terrain credits'),' via AWS Open Data, including USGS, NASA and NOAA ETOPO1 elevation data.'),
       note('Source Serif 4 and Source Sans 3 · Adobe · SIL Open Font License 1.1.')));
