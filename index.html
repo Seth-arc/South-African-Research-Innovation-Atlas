@@ -793,6 +793,29 @@ body:has(.chart-modal[open]){overflow:hidden}
 }
 @media print{.cpc-chart{max-height:none;overflow:visible}}
 
+/* Keep the selected event visible as the expanded chart changes. */
+.policy-layout>*{min-width:0}
+.policy-events{overflow-wrap:anywhere}
+.event-step{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:14px}
+.chart-modal .policy-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(305px,28vw,490px);gap:12px 3vw;align-items:start}
+.chart-modal .policy-events{grid-column:2;grid-row:1/3;padding-left:1.8vw;border-left:1px solid var(--rule)}
+.chart-modal .policy-options{grid-column:1;grid-row:2}
+.chart-modal .event-detail{margin-top:14px;padding:16px}
+.chart-modal .event-detail h3{font:480 19px/1.35 var(--display);letter-spacing:-.015em;margin:8px 0}
+.chart-modal .event-detail .ra-line:empty{display:none}
+.chart-modal .policy-layout .ra-trend{overflow:auto}
+.chart-modal .policy-layout .ra-trend svg{max-height:none}
+.chart-modal .policy-events .ra-control select{width:100%;max-width:100%}
+.chart-modal .chart-heading{position:sticky;top:0;z-index:3;background:var(--paper)}
+@media(max-width:960px){
+  .chart-modal .policy-layout{grid-template-columns:100%}
+  .chart-modal .policy-events{grid-column:1;grid-row:2;padding-left:0;border:0}
+  .chart-modal .policy-options{grid-row:3}
+  .chart-modal .policy-layout .ra-trend svg{min-width:0;margin:10px auto}
+  .chart-modal .policy-layout .ra-trend text{font-size:16px}
+  .chart-modal .chart-readout{font-size:14px}
+}
+
 .catalogue{width:min(92%,1560px);margin:auto;padding:24px 0 36px;font:15px/1.4 'Source Sans 3',sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
 .catalogue-head,.catalogue-counts,.sheet-status,.catalogue-more,.record-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .catalogue-head{margin-bottom:18px}
@@ -1878,19 +1901,19 @@ function inspectYear(e,year,[first,last],change){
   if(Number.isFinite(target)){e.preventDefault();change(clamp(target,first,last))}
 }
 const chartValue=n=>n==null?'Unavailable':num(n);
-function chart(series,span,highlight,marks,pick,metric){
-  return h(ChartFrame,{title:(metrics[metric]||sourceLabels[metric])+' · '+periodText(span)},
-    h(TrendPlot,{key:span.join('-')+metric+series.map(r=>r[0]).join('|'),series,span,highlight,marks,pick,metric}));
-}
 function TrendPlot({series,span,highlight,marks,pick,metric}){
   const [hover,inspect]=useState(null);
   const years=range(...span),max=Math.max(1,...series.flatMap(r=>r[1].filter(x=>x!=null)));
   const pos=i=>years.length===1?369:64+i*611/Math.max(1,years.length-1),y=n=>160-140*n/max;
   const active=within(hover,span)?hover:within(highlight,span)?highlight:span[1];
   const values=series.map(([code,vals])=>code+' · '+chartValue(vals[active-span[0]]));
-  function point(e){
+  function pointerYear(e){
     const svg=e.currentTarget,pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-    inspect(span[0]+Math.round(clamp((pt.x-64)/611,0,1)*(years.length-1)));
+    return span[0]+Math.round(clamp((pt.x-64)/611,0,1)*(years.length-1));
+  }
+  function selectYear(year){
+    inspect(null);
+    pick(year);
   }
   const missing=series.some(([,vals])=>years.some((year,i)=>vals[i]==null));
   const palette=['#353437','#9f4725','#485e74','#80505e','#42706e','#755d35','#665980','#813530'];
@@ -1898,18 +1921,18 @@ function TrendPlot({series,span,highlight,marks,pick,metric}){
   return div('ra-trend',
     h('div',{className:'chart-readout',tabIndex:0,role:'slider','aria-label':'Inspect annual values','aria-valuemin':span[0],
       'aria-valuemax':span[1],'aria-valuenow':active,'aria-valuetext':active+' · '+values.join(', '),
-      onKeyDown:e=>inspectYear(e,active,span,inspect)},
+      onKeyDown:e=>inspectYear(e,active,span,selectYear)},
       h('strong',null,active),...values.map((v,j)=>h('span',{key:j,style:{color:colours[j]}},v))),
     h('svg',{viewBox:'0 0 700 192',role:'group','aria-label':'Annual trend. Tap the plot or focus the year and use the arrow keys.',
-      onPointerMove:point,onPointerDown:point,onPointerLeave:e=>{if(e.pointerType==='mouse')inspect(null)}},
+      onPointerMove:e=>inspect(pointerYear(e)),onClick:e=>selectYear(pointerYear(e)),onPointerLeave:e=>{if(e.pointerType==='mouse')inspect(null)}},
     [...new Set([0,Math.round(max/2),max])].map((n,i)=>h('g',{key:i},h('line',{x1:64,x2:682,y1:y(n),y2:y(n),stroke:'#dfdbd5'}),h('text',{x:56,y:y(n)+4,textAnchor:'end'},num(n)))),
     years.map((yr,i)=>(i===years.length-1||i%Math.ceil(years.length/9)===0&&years.length-1-i>=Math.ceil(years.length/16))&&h('text',{key:i,x:pos(i),y:183,textAnchor:'middle'},yr)),
     h('line',{x1:pos(active-span[0]),x2:pos(active-span[0]),y1:10,y2:161,stroke:'#71665c',pointerEvents:'none'}),
     series.map(([code,vals],j)=>h('g',{key:code,fill:colours[j],pointerEvents:'none'},h('path',{stroke:colours[j],strokeDasharray:['','8 3','2 3','12 3 2 3','5 4','10 5'][j],strokeWidth:2.5,fill:'none',
       d:vals.map((v,i)=>v==null?'':(vals[i-1]==null?'M':'L')+pos(i)+' '+y(v)).join(' ')}),
       vals.map((v,i)=>v!=null&&h('circle',{key:i,cx:pos(i),cy:y(v),r:years[i]===active?5:years.length<21?3.7:2.1},h('title',null,code+' · '+years[i]+' · '+num(v)))))),
-    [...marks].map(([year,events])=>h('g',{key:year,role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':'Inspect '+year+' · '+events.length+' events',
-      onClick:()=>pick(year),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(year)}}},
+    [...marks].map(([year,events])=>h('g',{key:year,role:'button',tabIndex:0,style:{cursor:'pointer'},'aria-label':'Inspect '+year+' · '+events.length+(events.length===1?' event':' events'),'aria-pressed':year===highlight,
+      onClick:e=>{e.stopPropagation();selectYear(year)},onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectYear(year)}}},
       h('title',null,year+' · '+events.map(e=>e.t).join(' / ')),
       h('line',{x1:pos(year-span[0]),x2:pos(year-span[0]),y1:8,y2:160,stroke:'#ab5227',strokeDasharray:'4 3'}),
       h('circle',{cx:pos(year-span[0]),cy:9,r:4,fill:'#994222'}),h('rect',{x:pos(year-span[0])-6,y:1,width:12,height:159,fill:'transparent'}))),
@@ -2698,7 +2721,7 @@ function About(){
         h('p',null,'My research focuses on 2005–2025. For historical context, the timeline covers 1896–2026, tracing changes in South Africa’s defence industry and public policy.'),
         h('p',null,'I’m using the maps and comparisons to decide which questions to pursue. For example, when a university publishes extensively in a field, does it also get asked to lead projects in that field? I’m looking through the records to see who made those decisions and what expertise stayed at the university after the work ended.'))),
     heading('Research status',h('p',null,'I’m still adding sources to the corpus and checking how I’ve classified them. These classifications are provisional. I use the atlas to refine my research questions as I develop the proposal.')),
-    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9.1, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
+    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9.2, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
     heading('Attribution and reuse',note('Publication metadata and affiliations come from OpenAlex. DHET supplies the HEMIS and historical graduate series. The industry register draws on the AMD directory. Original documents and patent records remain subject to their source terms. No blanket redistribution licence is granted.'),
       note('Map boundaries · ',link('https://www.naturalearthdata.com/','Natural Earth'),' · City references · ',link('https://www.geonames.org/','GeoNames (CC BY)'),' · ',link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md','Mapzen terrain credits'),' via AWS Open Data, including USGS, NASA and NOAA ETOPO1 elevation data.'),
       note('Source Serif 4 and Source Sans 3 · Adobe · SIL Open Font License 1.1.')));
@@ -2779,15 +2802,36 @@ function PolicyTrend({series,years,metric='output',codes,highlight,focus}){
   const events=all.filter(e=>on.includes(e.layer));
   const item=events.find(e=>e.i===selected);
   const marks=group(events,e=>e.y);
-  function pick(year){
-    const list=marks.get(year);
-    choose(list[(list.findIndex(e=>e.i===selected)+1)%list.length].i);
+  const [emptyYear,setEmptyYear]=useState(null);
+  const year=item?.y??(within(emptyYear,years)?emptyYear:highlight);
+  const current=item||(year===focus?.y?focus:null);
+  const inYear=marks.get(year)||[];
+  const position=inYear.findIndex(e=>e.i===current?.i);
+  function selectEvent(id){
+    setEmptyYear(null);
+    choose(id);
   }
-  return div('policy',chart(series,years,item?.y??highlight,marks,pick,metric),
-    h('fieldset',null,h('legend',null,'Historical overlays'),...Object.entries(layers).map(([k,[title]])=>
-      h('label',{key:k},h('input',{type:'checkbox',checked:on.includes(k),onChange:()=>toggle((on.includes(k)?on.filter(v=>v!==k):[...on,k]).join(','))}),title))),
-    events.length?select('Events in the selected years',[['','Select an event ('+events.length+')'],...events.map(e=>[e.i,e.y+' · '+e.t])],item?.i||'',choose):note('No events in the active layers for these years.'),
-    (item||focus)&&h(EventDetail,{item:item||focus}),note('Select a dashed marker to cycle through events in that year. Temporal coincidence alone cannot establish causation.'));
+  function pick(y){
+    const list=marks.get(y);
+    if(!list){setEmptyYear(y);choose('');return}
+    selectEvent(list[(list.findIndex(e=>e.i===selected)+1)%list.length].i);
+  }
+  const title=(metrics[metric]||sourceLabels[metric])+' · '+periodText(years);
+  // Keep the plot and its event UI in the same native dialog when expanded.
+  return div('policy',h(ChartFrame,{title},
+    div('policy-layout',
+      h(TrendPlot,{key:years.join('-')+metric+series.map(r=>r[0]).join('|'),
+        series,span:years,highlight:year,marks,pick,metric}),
+      div('policy-options',
+        h('fieldset',null,h('legend',null,'Historical overlays'),...Object.entries(layers).map(([k,[title]])=>
+          h('label',{key:k},h('input',{type:'checkbox',checked:on.includes(k),onChange:()=>toggle((on.includes(k)?on.filter(v=>v!==k):[...on,k]).join(','))}),title))),
+        note('Select a dashed marker to cycle through events in that year. Temporal coincidence alone cannot establish causation.')),
+      div('policy-events',
+        events.length?select('Events in the selected years',[['','Select an event ('+events.length+')'],...events.map(e=>[e.i,e.y+' · '+e.t])],item?.i||'',selectEvent):note('No events in the active layers for these years.'),
+        position>=0&&inYear.length>1&&div('event-step',
+          h('strong',{'aria-live':'polite'},year+' · Event '+(position+1)+' of '+inYear.length),
+          action('Next event',()=>pick(year),undefined,{'aria-label':'Next event in '+year})),
+        current?h(EventDetail,{item:current}):events.length>0&&note(year?'No events in the active layers for '+year+'.':'Select a marked year to read its events and sources.')))));
 }
 
 // Use register titles and printed periods, never abbreviated filenames or guessed years.
