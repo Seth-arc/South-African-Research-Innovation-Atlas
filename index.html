@@ -372,6 +372,10 @@ header{gap:20px}nav{gap:9px}nav button{white-space:nowrap}
 .ra-heat .ra-table td button{width:100%;padding:12px 5px;min-height:42px;justify-content:center;border-radius:2px}
 .ra-heat .ra-table button[aria-pressed=true]{outline:2px solid #bb551e;outline-offset:-2px}
 .ra-heat th:first-child{min-width:145px;width:220px}
+.research-rules{margin:8px 0 16px}
+.ra-heat .ra-table tbody tr:nth-child(-n+2) th,.topic-reason strong{color:#93401f}
+.topic-reason{font-size:14px;margin:4px 0}
+#ra-works select[aria-label=Category]{max-width:100%}
 #ra-works{scroll-margin:12px;padding-top:15px}
 .ra-result{border-top:1px solid var(--rule);padding:13px 0}
 .ax .ra-result h3,.ax .ra-result summary{font-size:16px;font-weight:600;line-height:1.45;margin:3px 0}
@@ -2102,6 +2106,43 @@ function PatentClasses({results,years,render}){
         h(Pages,{rows:visible,unit:familyUnit(visible.length),render,per:8,key:active}))));
 }
 
+// These provisional atlas categories can overlap each other and the original topic groups.
+const researchThemes=[
+  {
+    id:'aiml',name:'Artificial Intelligence and Machine Learning (AI/ML)',
+    topics:['T10462','T10653'],
+    title:/\b(?:artificial intelligence|machine learning|deep neural networks?|convolutional neural networks?|deep learning|reinforcement learning|(?:semi |self |un)?supervised learning|federated learning|transfer learning|neural (?:networks?|nets?)|random forests?|support vector machines?|gradient boosting|xgboost|large language models?|generative adversarial networks?|natural language processing|computer vision|generative ai|explainable ai|chatgpt|AI|ML (?:aided|driven|algorithms?|models?)|ML based (?:algorithms?|models?|classification|prediction|detection)|CNNs?|LSTMs?|LLMs?)\b/i,
+    scope:'Learning in robotics, plus titles that name AI/ML methods such as neural networks, support vector machines or large language models.'
+  },
+  {
+    id:'advanced-computing',name:'Advanced Computing',
+    topics:['T10054','T10682','T10715'],
+    title:/\b(?:(?:high performance|parallel|distributed|quantum|grid|cluster|cloud|edge|fog|accelerated|neuromorphic|heterogeneous|exascale) comput(?:ing|ers?|ation(?:s|al)?)|supercomput(?:ing|ers?)|quantum (?:algorithms?|processors?|circuits?|machine learning)|graphics processing units?|gpu(?:s| accelerated)?|hpc|exascale|massively parallel)\b/i,
+    scope:'Parallel, distributed and quantum computing topics, plus titles that name computing systems such as supercomputers, GPUs, cloud and edge computing.'
+  }
+];
+function researchIndex(data){
+  const categories=[...researchThemes.map(t=>[t.id,t.name]),...data.cats.map(([,name],i)=>[String(i),name])];
+  const names=new Map(categories),byWork=new Map(),topicGroups=data.topics.map(()=>new Set());
+  for(const w of data.works){
+    if(byWork.has(w[2]))continue;
+    const [topicId,topic,primary]=data.topics[w[6]];
+    const title=w[4].replace(/[-‐‑‒–—\s]+/g,' ');
+    const groups=[String(primary)],reasons=[];
+    for(const theme of researchThemes){
+      const fromTopic=theme.topics.includes(topicId);
+      const phrase=title.match(theme.title)?.[0];
+      if(!fromTopic&&!phrase)continue;
+      groups.push(theme.id);
+      reasons.push([theme.id,fromTopic?'OpenAlex topic '+topicId:'Title contains “'+phrase+'”']);
+    }
+    const search=norm([w[2],w[3],w[4],topic,...groups.map(id=>names.get(id))].join(' '));
+    for(const id of groups)topicGroups[w[6]].add(id);
+    byWork.set(w[2],{groups,reasons,search});
+  }
+  return {categories,names,byWork,topicGroups};
+}
+
 // All period statistics count by university. Never add predecessor observations automatically.
 const yearsList=range(1979,2025),familyCount=rows=>new Set(rows.map(r=>r.family_id)).size;
 const annual=A.tot,staffRows=A.staff;
@@ -2267,32 +2308,37 @@ function Research({term,go,years,setYears}){
   const [u,USet]=useFilter('institution',U.includes(term)?term:'',['',...U]),[cat,C]=useFilter('category',''),[q,Q]=useFilter('q',''),[lead,L]=useFilter('lead',''),[topic,T]=useFilter('topic','');
   const [grouping,G]=useFilter('scope',u&&!six.includes(u)?'all':'uot',['all','uot']);
   const codes=grouping==='all'?U:six;
-  const catOf=w=>S.topics[w[6]][2];
+  const {categories,names,byWork,topicGroups}=s.useMemo(()=>researchIndex(S),[S.works]);
+  const record=w=>byWork.get(w[2]);
   const base=S.works.filter(w=>codes.includes(w[0])&&within(w[1],years)&&(lead===''||w[7]===+lead)&&
-    (!q||matches(norm([w[0],w[2],w[3],w[4],S.topics[w[6]][1],S.cats[catOf(w)][1]].join(' ')),q)));
+    (!q||matches(w[0].toLowerCase()+' '+record(w).search,q)));
   const counts=new Map();
-  for(const w of base){const k=w[0]+'|'+catOf(w);counts.set(k,(counts.get(k)||0)+1)}
-  const results=base.filter(w=>(!u||w[0]===u)&&(cat===''||catOf(w)===+cat)&&(topic===''||w[6]===+topic)).sort((a,b)=>b[1]-a[1]);
+  for(const w of base)for(const id of record(w).groups){const k=w[0]+'|'+id;counts.set(k,(counts.get(k)||0)+1)}
+  const results=base.filter(w=>(!u||w[0]===u)&&(cat===''||record(w).groups.includes(cat))&&(topic===''||w[6]===+topic)).sort((a,b)=>b[1]-a[1]);
   const high=Math.max(1,...counts.values());
   function cell(code,i){USet(code);C(String(i));T('');document.getElementById('ra-works')?.scrollIntoView({block:'start'})}
-  return page(intro('Research activity  /  13 categories','Security-relevant research','Explore university-attributed works by OpenAlex topic. A topic match is a lead for review. It does not establish a defence application or an assigned role.'),
+  return page(intro('Research activity  /  '+categories.length+' categories','Security-relevant research','Explore university research by OpenAlex topic and publication title. A match is a lead for review and does not establish a defence application or an assigned role.'),
     line(select('Scope',[['uot','Six universities of technology'],['all','All 26 universities']],grouping,x=>{G(x);USet('')}),h(Period,{years,setYears})),
     tools(search('Search titles, DOI, topic or work ID',q,Q),select('Corresponding author',[['','Any location'],...['At university','Elsewhere in South Africa','Abroad','Unknown'].map((v,i)=>[i,v])],lead,L)),
-    note('Select a cell to filter the works below. Darker cells have more works. Search, period and author location apply to the whole matrix.'),
-    div('ra-heat',table(['Category',...codes],S.cats.map(([key,name],i)=>[name,...codes.map(code=>{
+    note('Select a cell to see its works. Darker cells indicate more works. AI/ML and Advanced Computing can overlap with each other and the original categories. Each work counts once per university in All categories.'),
+    h('details',{className:'research-rules'},h('summary',null,'How AI/ML and Advanced Computing are classified'),
+      ...researchThemes.map(t=>note(h('strong',null,t.name),' · ',t.scope)),
+      note('These provisional categories cover only the works already in the atlas. Each matching record shows the topic or title phrase used.')),
+    div('ra-heat',table(['Category',...codes],categories.map(([i,name])=>[name,...codes.map(code=>{
       const n=counts.get(code+'|'+i)||0;
       return btn(num(n),()=>cell(code,i),code===u&&String(i)===cat,{'aria-label':code+' · '+name+' · '+n,title:code+' · '+name+' · '+num(n)+' · '+periodText(years),
         style:{background:'rgba(49,47,49,'+(.03+.89*Math.sqrt(n/high))+')',color:n/high>.48?'white':'#161417'}});
     })]))),
     chartSource('security',years),
     h('section',{id:'ra-works'},line(select('University',[['','All in scope'],...codes],u,USet),
-      select('Category',[['','All categories'],...S.cats.map((x,i)=>[i,x[1]])],cat,x=>{C(x);T('')}),
-      select('Topic',[['','All topics'],...S.topics.map((t,i)=>[i,t[1],t[2]]).filter(t=>cat===''||t[2]===+cat)],topic,T),
+      select('Category',[['','All categories'],...categories],cat,x=>{C(x);T('')}),
+      select('Topic',[['','All topics'],...S.topics.map((t,i)=>[i,t[1]]).filter(([i])=>!cat||topicGroups[i].has(cat))],topic,T),
       action('Reset',()=>{G('uot');USet('');C('');T('');L('');Q('');setYears([1979,2025])})),
       note(num(new Set(results.map(r=>r[2])).size)+' distinct works. Joint works can appear for more than one university.'),
       h(Pages,{key:[u,cat,q,topic,lead,years,grouping].join('|'),rows:results,unit:'university attributions',render:w=>h('article',{className:'ra-result',key:w[0]+w[2]},
-        h('small',null,w[0],' · ',w[1],' · ',S.cats[catOf(w)][1],' · ',S.types[w[5]]),h('h3',null,w[4]),
+        h('small',null,w[0],' · ',w[1],' · ',names.get(record(w).groups[0]),' · ',S.types[w[5]]),h('h3',null,w[4]),
         note(S.topics[w[6]][1],' · ',num(w[14]),' citations · ',w[13]?'Open access':'Access unmarked'),
+        ...record(w).reasons.map(([id,why])=>h('p',{className:'topic-reason',key:id},h('strong',null,id==='aiml'?'AI/ML':names.get(id)),' · ',why)),
         h('details',null,h('summary',null,'Publication details'),note(w[2],' · ',w[3]||'No DOI'),
           ...[S.domestic,S.foreign,S.funders].map((list,i)=>w[10+i].length?note(['Domestic security','Foreign defence','Defence funder'][i],' · ',w[10+i].map(k=>list[k]).join(', ')):null)),
         div('ax-pivots',link('https://openalex.org/'+w[2],'OpenAlex'),w[3]&&link('https://doi.org/'+w[3],'DOI'),btn('Profile',()=>go('profiles',w[0])),
@@ -2721,7 +2767,7 @@ function About(){
         h('p',null,'My research focuses on 2005–2025. For historical context, the timeline covers 1896–2026, tracing changes in South Africa’s defence industry and public policy.'),
         h('p',null,'I’m using the maps and comparisons to decide which questions to pursue. For example, when a university publishes extensively in a field, does it also get asked to lead projects in that field? I’m looking through the records to see who made those decisions and what expertise stayed at the university after the work ended.'))),
     heading('Research status',h('p',null,'I’m still adding sources to the corpus and checking how I’ve classified them. These classifications are provisional. I use the atlas to refine my research questions as I develop the proposal.')),
-    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9.2, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
+    heading('Suggested citation',h('p',null,'Nguna, S. (2026). ',h('cite',null,atlasName),'. Version 2.9.3, 22 December 2026. Interactive research atlas.'),note('When citing a particular view, include the selected filters and date of access. Cite the original datasets separately.')),
     heading('Attribution and reuse',note('Publication metadata and affiliations come from OpenAlex. DHET supplies the HEMIS and historical graduate series. The industry register draws on the AMD directory. Original documents and patent records remain subject to their source terms. No blanket redistribution licence is granted.'),
       note('Map boundaries · ',link('https://www.naturalearthdata.com/','Natural Earth'),' · City references · ',link('https://www.geonames.org/','GeoNames (CC BY)'),' · ',link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md','Mapzen terrain credits'),' via AWS Open Data, including USGS, NASA and NOAA ETOPO1 elevation data.'),
       note('Source Serif 4 and Source Sans 3 · Adobe · SIL Open Font License 1.1.')));
