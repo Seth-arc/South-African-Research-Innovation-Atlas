@@ -1533,6 +1533,11 @@ html[data-input=keys] *,html[data-input=keys] *::after,html[data-input=keys] *::
   *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 
+/* Short sections stay visible as tabs even on narrow screens. */
+body .viewbar:has(nav[aria-label="About views"]) .sub-select{display:none}
+body .viewbar nav[aria-label="About views"]{display:flex;gap:24px;height:47px;overflow:visible}
+body .ax .citations-head~.ra-section :is(p,.ra-note){max-width:78ch;font-size:var(--type-base);line-height:1.6;color:var(--ink);margin:12px 0}
+body .ax .citations-head~.ra-section cite{font-family:var(--serif)}
 
 .sd{--sd-edge:1px solid var(--rule);--sd-key:1px solid var(--hairline);--sd-blue:#365d6d;--sd-light:#d4e1df}
 .sd .ax-head{padding-bottom:0;margin:0 0 28px}
@@ -2603,7 +2608,7 @@ function AtlasSearch({closeMenu}){
     const pages=Object.entries(sections).flatMap(([category,items])=>Object.entries(items).map(([key,name])=>({
       name,category,open:()=>go(key)
     })))
-    if(!term)return pages.filter(p=>['Institutional locations','Institutional comparison','Institutional mandates','Security-relevant research','Corpus files','About & citation'].includes(p.name))
+    if(!term)return pages.filter(p=>['Institutional locations','Institutional comparison','Institutional mandates','Security-relevant research','Corpus files','About','Citations'].includes(p.name))
     const schools=U.map(u=>({category:'Profile',name:u+' · '+orgs[u].name,open:()=>go('profiles',u)}))
     const analyses=institutionViews.map(([view,name])=>({
       category:'Institutions',name,open:()=>go('compare','',null,{filters:{view}})
@@ -2612,7 +2617,7 @@ function AtlasSearch({closeMenu}){
       category:'Historical institutions',name:r.name,
       open:()=>go('compare',r.code,null,{filters:{view:'earlier',earlier:r.name}})
     }))
-    const hits=[...pages,...analyses,...schools,...predecessors].filter(p=>matches(norm(p.name+' '+p.category),term))
+    const hits=[...pages,...analyses,...schools,...predecessors].filter(p=>matches(norm(p.name+' '+p.category+(p.name==='Citations'?' sources data checks suggested citation attribution reuse AI disclosure':'')),term))
     const count=files.filter(d=>matches(index.get(d),term)).length
     return [...hits,{name:'Search corpus for “'+term+'”',category:num(count)+' files',open:()=>go('corpus','',null,{filters:{q:term}})}]
   },[shown,term,id,go])
@@ -2937,7 +2942,7 @@ const sections={
   Innovation:{patents:'Patents & commercialisation'},
   Industry:{industry:'Company directory',trade:'Trade & exports'},
   Corpus:{corpus:'Corpus files',media:'Media',...isPublic?{}:{coverage:'Documentary coverage'}},
-  About:{about:'About & citation',...isPublic?{}:{tracker:'Private tracker'}}
+  About:{about:'About',citations:'Citations',...isPublic?{}:{tracker:'Private tracker'}}
 };
 const labelsByView=Object.assign({},...Object.values(sections));
 const periodOK=(v,min=1979,max=2025)=>v.length===2&&v.every(Number.isInteger)&&v[0]>=min&&v[0]<=v[1]&&v[1]<=max;
@@ -3015,7 +3020,7 @@ function App(){
   }
   const props={...r,change,go,start,setUni:setKey('uni'),setYears:setKey('years'),setComparison:setKey('comparison'),
     pick:code=>go('map',code),selected:term||uni};
-  const View={overview:Overview,guide:Guides,about:About,mandates:InstitutionalMandates,activity:Activity,
+  const View={overview:Overview,guide:Guides,about:About,citations:Citations,mandates:InstitutionalMandates,activity:Activity,
     map:Locations,profiles:Profile,workforce:Workforce,funding:Funding,graduations:Graduations,historical:Historical,capacity:AnalysisMap,collaboration:AnalysisMap,
     compare:Compare,research:Research,patents:Patents,industry:Industry,trade:sectorUI.Trade,corpus:Corpus,media:Corpus,...isPublic?{}:{tracker:Evidence,coverage:Reports}}[id];
   useSurfaceMotion(section,id,serial);
@@ -4187,7 +4192,7 @@ function Overview({go,start}){
         h('p',null,'Explore the policy, funding and institutional records behind the research. Each file carries a year and the basis for that date.'),
         btn('Search all files →',()=>go('corpus')),btn('Browse media articles →',()=>go('media'))),
       div('index-list',...topics.map(t=>btn(h(s.Fragment,null,h('small',null,t.category.slice(0,2)),h('span',null,t.section),h('b',null,t.count),h(AtlasGlyph,{name:'arrow'})),()=>go('corpus','',null,{filters:{area:t.section}}),undefined,{key:t.section})))),
-    div('wrap footer',btn('Guided exploration →',()=>go('guide')),btn('About & citation',()=>go('about'))))
+    div('wrap footer',btn('Guided exploration →',()=>go('guide')),btn('About',()=>go('about')),btn('Citations',()=>go('citations'))))
 }
 
 function PathList({start}){
@@ -4219,7 +4224,11 @@ function About({go}){
         h('h2',null,'Sethu Nguna'),
         div('about-links',link('https://www.linkedin.com/in/sethunguna/','LinkedIn'),link('https://seth-arc.github.io/','Portfolio'))),
       h(StudyIntroduction)),
-    h(ResearchStatus,{go}),
+    h(ResearchStatus,{go}));
+}
+function Citations(){
+  return page(
+    div('ax-head citations-head',h('h1',null,'Citations')),
     heading('Atlas sources and data checks',
       note('The catalogue lists 648 files in ten collections. Three additional copies share their content with another file, leaving 645 distinct files. Eight files are analytical outputs. The Media view lists 2,212 articles separately. File codes belong to this edition.'),
       note('The Atlas OpenAlex series is primary. In the smaller export, 249 of 8,272 overlapping counts differ. Among the six universities of technology in 2005–2025, all 1,764 co-authorship counts agree. The 45 differences in 252 funding counts concern DSI.'),
